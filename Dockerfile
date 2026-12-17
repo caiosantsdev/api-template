@@ -1,5 +1,7 @@
 FROM node:22-alpine AS builder
 
+ARG CACHEBUST=1
+
 WORKDIR /app
 
 COPY package*.json ./
@@ -9,6 +11,8 @@ COPY . .
 RUN npm run build
 
 FROM node:22-alpine AS runner
+
+ARG CACHEBUST=1
 
 WORKDIR /app
 

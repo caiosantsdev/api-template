@@ -1,0 +1,25 @@
+# dependencies
+node_modules
+.pnp
+.pnp.js
+
+# build
+dist
+build
+*.tsbuildinfo
+
+# test
+coverage
+
+# misc
+.DS_Store
+*.log
+.env
+.env.local
+.git
+.gitignore
+README.md
+Dockerfile
+docker-compose.yml
+.vscode
+.idea
