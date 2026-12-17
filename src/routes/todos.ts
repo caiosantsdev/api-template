@@ -1,28 +1,76 @@
 import { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 import { prisma } from '../plugins/prisma.js';
 
-const todoSchema = z.object({
-  id: z.string().uuid(),
-  title: z.string().min(1).max(255),
-  description: z.string().optional().nullable(),
-  done: z.boolean(),
-  userId: z.string().uuid(),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+const todoSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    title: { type: 'string', minLength: 1, maxLength: 255 },
+    description: { type: 'string', nullable: true },
+    done: { type: 'boolean' },
+    userId: { type: 'string', format: 'uuid' },
+    createdAt: { type: 'string' },
+    updatedAt: { type: 'string' },
+  },
+  required: ['id', 'title', 'done', 'userId', 'createdAt', 'updatedAt'],
+};
 
-const createTodoSchema = z.object({
-  title: z.string().min(1).max(255),
-  description: z.string().optional(),
-});
+const createTodoSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', minLength: 1, maxLength: 255 },
+    description: { type: 'string' },
+  },
+  required: ['title'],
+};
 
-const updateTodoSchema = z.object({
-  title: z.string().min(1).max(255).optional(),
-  description: z.string().optional().nullable(),
-  done: z.boolean().optional(),
-});
+const updateTodoSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', minLength: 1, maxLength: 255 },
+    description: { type: 'string', nullable: true },
+    done: { type: 'boolean' },
+  },
+};
+
+const todoParamsSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+  },
+  required: ['id'],
+};
+
+const querySchema = {
+  type: 'object',
+  properties: {
+    page: { type: 'integer', minimum: 1, default: 1 },
+    limit: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+    done: { type: 'boolean' },
+  },
+};
+
+const todoResponseSchema = {
+  200: todoSchema,
+  404: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] },
+};
+
+const todoArrayResponseSchema = {
+  200: {
+    type: 'array',
+    items: todoSchema,
+  },
+};
+
+const createResponseSchema = {
+  201: todoSchema,
+};
+
+const deleteResponseSchema = {
+  204: { type: 'null' },
+  404: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] },
+};
 
 export async function todoRoutes(app: FastifyInstance) {
   const server = app.withTypeProvider<ZodTypeProvider>();
@@ -31,49 +79,28 @@ export async function todoRoutes(app: FastifyInstance) {
     '/',
     {
       schema: {
-        querystring: z.object({
-          page: z.coerce.number().int().positive().default(1),
-          limit: z.coerce.number().int().positive().max(100).default(10),
-          done: z.coerce.boolean().optional(),
-        }),
-        response: {
-          200: z.object({
-            data: z.array(todoSchema),
-            meta: z.object({
-              page: z.number(),
-              limit: z.number(),
-              total: z.number(),
-              totalPages: z.number(),
-            }),
-          }),
-        },
+        querystring: querySchema,
+        response: todoArrayResponseSchema,
       },
     },
     async request => {
-      const { page, limit, done } = request.query;
-      const userId = 'temp-user-id'; // TODO: get from auth
+      const {
+        page = 1,
+        limit = 10,
+        done,
+      } = request.query as { page?: number; limit?: number; done?: boolean };
+      const userId = '02e1063b-6f6b-4674-9105-add0380e20a7';
 
       const where = { userId, ...(done !== undefined ? { done } : {}) };
 
-      const [data, total] = await Promise.all([
-        prisma.todo.findMany({
-          where,
-          skip: (page - 1) * limit,
-          take: limit,
-          orderBy: { createdAt: 'desc' },
-        }),
-        prisma.todo.count({ where }),
-      ]);
+      const data = await prisma.todo.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      });
 
-      return {
-        data,
-        meta: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit),
-        },
-      };
+      return data;
     }
   );
 
@@ -82,15 +109,14 @@ export async function todoRoutes(app: FastifyInstance) {
     {
       schema: {
         body: createTodoSchema,
-        response: {
-          201: todoSchema,
-        },
+        response: createResponseSchema,
       },
     },
     async (request, reply) => {
-      const userId = 'temp-user-id'; // TODO: get from auth
+      const userId = '02e1063b-6f6b-4674-9105-add0380e20a7';
+      const body = request.body as { title: string; description?: string };
       const todo = await prisma.todo.create({
-        data: { ...request.body, userId },
+        data: { ...body, userId },
       });
       return reply.code(201).send(todo);
     }
@@ -100,16 +126,14 @@ export async function todoRoutes(app: FastifyInstance) {
     '/:id',
     {
       schema: {
-        params: z.object({ id: z.string().uuid() }),
-        response: {
-          200: todoSchema,
-          404: z.object({ message: z.string() }),
-        },
+        params: todoParamsSchema,
+        response: todoResponseSchema,
       },
     },
     async (request, reply) => {
+      const { id } = request.params as { id: string };
       const todo = await prisma.todo.findUnique({
-        where: { id: request.params.id },
+        where: { id },
       });
       if (!todo) return reply.code(404).send({ message: 'Todo not found' });
       return todo;
@@ -120,23 +144,22 @@ export async function todoRoutes(app: FastifyInstance) {
     '/:id',
     {
       schema: {
-        params: z.object({ id: z.string().uuid() }),
+        params: todoParamsSchema,
         body: updateTodoSchema,
-        response: {
-          200: todoSchema,
-          404: z.object({ message: z.string() }),
-        },
+        response: todoResponseSchema,
       },
     },
     async (request, reply) => {
+      const { id } = request.params as { id: string };
       const todo = await prisma.todo.findUnique({
-        where: { id: request.params.id },
+        where: { id },
       });
       if (!todo) return reply.code(404).send({ message: 'Todo not found' });
 
+      const body = request.body as { title?: string; description?: string | null; done?: boolean };
       const updated = await prisma.todo.update({
-        where: { id: request.params.id },
-        data: request.body,
+        where: { id },
+        data: body,
       });
       return updated;
     }
@@ -146,20 +169,18 @@ export async function todoRoutes(app: FastifyInstance) {
     '/:id',
     {
       schema: {
-        params: z.object({ id: z.string().uuid() }),
-        response: {
-          204: z.null(),
-          404: z.object({ message: z.string() }),
-        },
+        params: todoParamsSchema,
+        response: deleteResponseSchema,
       },
     },
     async (request, reply) => {
+      const { id } = request.params as { id: string };
       const todo = await prisma.todo.findUnique({
-        where: { id: request.params.id },
+        where: { id },
       });
       if (!todo) return reply.code(404).send({ message: 'Todo not found' });
 
-      await prisma.todo.delete({ where: { id: request.params.id } });
+      await prisma.todo.delete({ where: { id } });
       return reply.code(204).send(null);
     }
   );
