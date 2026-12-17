@@ -10,13 +10,6 @@ import { prisma } from './plugins/prisma.js';
 const app = Fastify({
   logger: {
     level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
-    transport:
-      process.env.NODE_ENV !== 'production'
-        ? {
-            target: 'pino-pretty',
-            options: { colorize: true },
-          }
-        : undefined,
   },
 }).withTypeProvider<ZodTypeProvider>();
 
