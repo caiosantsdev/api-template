@@ -1,5 +1,5 @@
 FROM node:22-slim AS builder
-
+RUN apt-get update && apt-get install -y openssl
 ARG CACHEBUST=3
 
 WORKDIR /app
@@ -14,7 +14,7 @@ COPY . .
 RUN npm run build
 
 FROM node:22-slim AS runner
-
+RUN apt-get update && apt-get install -y openssl
 ARG CACHEBUST=3
 
 WORKDIR /app
