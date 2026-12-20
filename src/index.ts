@@ -24,6 +24,7 @@ await app.register(swagger, {
 await app.register(swaggerUi, { routePrefix: '/docs' });
 
 app.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+app.get('/', async () => ({ status: 'ok', message: 'API running' }));
 
 await app.register(todoRoutes, { prefix: '/api/todos' });
 
@@ -32,8 +33,8 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 try {
   await app.listen({ port: PORT, host: HOST });
-  console.log(`🚀 Server running at http://${HOST}:${PORT}`);
-  console.log(`📚 Swagger docs at http://${HOST}:${PORT}/docs`);
+  app.log.info(`🚀 Server running at http://${HOST}:${PORT}`);
+  app.log.info(`📚 Swagger docs at http://${HOST}:${PORT}/docs`);
 } catch (err) {
   app.log.error(err);
   process.exit(1);
